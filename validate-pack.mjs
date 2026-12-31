@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Vidtemp Studio v2 — Validator Otomatis Paket .vtpack.zip / Folder Proyek (0 dependency selain Node + unzip bawaan OS / Python)
+// Vidtemp Studio v2 — Validator Otomatis Paket .vtpack.zip / Folder Proyek (0 dependency selain Node + Python zipfile)
+// Fokus: mencegah bug nyata (bukan membatasi panjang/kualitas kode!)
 // Pakai:
 //   node tools/validate-pack.mjs projects/17-latihan-wadah-lirik
 //   node tools/validate-pack.mjs path/to/template.vtpack.zip
@@ -29,7 +30,6 @@ let tempDir = null;
 try {
   if (/\.zip$/i.test(absTarget)) {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vt-val-'));
-    // Ekstrak lintas platform memakai Python zipfile (atau unzip bila ada)
     const py = spawnSync('python', [
       '-c',
       'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])',
@@ -48,7 +48,6 @@ try {
         process.exit(1);
       }
     }
-    // Izinkan scene.vt.json di root atau 1 subfolder
     if (fs.existsSync(path.join(tempDir, 'scene.vt.json'))) {
       workDir = tempDir;
     } else {
@@ -79,16 +78,29 @@ try {
       if (cfg.mode && cfg.mode !== '2d' && cfg.mode !== '3d') {
         errors.push(`mode harus '2d' atau '3d' (ditemukan: ${cfg.mode}).`);
       }
-      if (Array.isArray(cfg.slots)) {
-        const seen = new Set();
-        for (const s of cfg.slots) {
-          if (!s || !s.id) { errors.push('Ada slot tanpa id.'); continue; }
-          if (seen.has(s.id)) errors.push(`Slot id duplikat: "${s.id}".`);
-          seen.add(s.id);
-          if (s.type === 'text' && s.role !== 'design' && s.role !== 'lyric') {
-            errors.push(`Slot teks "${s.id}" wajib punya role eksplisit 'design' atau 'lyric'.`);
-          }
+
+      const slots = Array.isArray(cfg.slots) ? cfg.slots : [];
+      const seen = new Set();
+      let lyricSlotCount = 0;
+      for (const s of slots) {
+        if (!s || !s.id) { errors.push('Ada slot tanpa id.'); continue; }
+        if (seen.has(s.id)) errors.push(`Slot id duplikat: "${s.id}".`);
+        seen.add(s.id);
+        if (s.type === 'text' && s.role !== 'design' && s.role !== 'lyric') {
+          errors.push(`Slot teks "${s.id}" wajib punya role eksplisit 'design' atau 'lyric'.`);
         }
+        if (s.type === 'text' && s.role === 'lyric') lyricSlotCount++;
+      }
+
+      const prof = cfg.templateProfile && typeof cfg.templateProfile === 'object' ? cfg.templateProfile : null;
+      const clips = prof && Array.isArray(prof.clips) ? prof.clips : [];
+      const nodeCount = Number((prof && prof.nodeCount) || 0);
+
+      if (!prof || clips.length === 0) {
+        warnings.push('templateProfile.clips kosong/tidak ada — tombol "AI Atur Arah" tidak bisa menyinkronkan klip per lagu secara penuh.');
+      }
+      if (nodeCount >= 3 && lyricSlotCount === 1) {
+        warnings.push(`Template punya ${nodeCount} node tapi hanya 1 slot role:'lyric' — pertimbangkan pisahkan menjadi lyric_1..lyric_${nodeCount} (bukan 1 kotak digabung '/') agar tiap node mudah diedit & dipetakan otomatis.`);
       }
 
       // 2. Validasi entry anim.vt.mjs
@@ -102,9 +114,8 @@ try {
             errors.push(`Sintaks JS gagal (${cfg.entry}): ${(chk.stderr || chk.stdout).trim()}`);
           }
           const code = fs.readFileSync(entryPath, 'utf-8');
-          const lines = code.split(/\r?\n/);
 
-          // Larang import relatif / package / CDN (kecuali komentar & proyek re-export internal folder)
+          // Larang import relatif / package / CDN
           const hasImport = /^\s*import\s+.*from\s+['"]([^'"]+)['"]/gm;
           let m;
           while ((m = hasImport.exec(code)) !== null) {
@@ -127,7 +138,7 @@ try {
             if (re.test(code)) errors.push(`Dilarang ${label} di ${cfg.entry} (wajib 100% deterministik terhadap tMs).`);
           }
 
-          // Peringatan ShaderMaterial tanpa #include <colorspace_fragment>
+          // ShaderMaterial wajib sRGB safe
           if (/ShaderMaterial\s*\(/.test(code) && !/#include\s+<colorspace_fragment>/.test(code)) {
             errors.push('Ada THREE.ShaderMaterial tanpa #include <colorspace_fragment> (warna gelap sRGB bisa rusak!).');
           }
@@ -135,8 +146,57 @@ try {
           if (!/\bdispose\s*\(/.test(code)) {
             warnings.push('Tidak ditemukan method dispose() — pastikan tekstur/geometri dibersihkan.');
           }
-          if (lines.length > 900) {
-            warnings.push(`File cukup panjang (${lines.length} baris) — pertimbangkan memakai plugins.use('vt-kit') agar lebih ringkas & hemat token.`);
+
+          // --- Quality & Regression Audits (mencegah bug nyata atelier-contact-sheet terulang!) ---
+          // A. Cek renderOrder lirik terlalu rendah (<15 berisiko tertimpa kaca/loupe/kartu)
+          const lyrRoRe = /(?:makeNodeLyric|makeRollingLyric)\s*\([^;]{0,260}?renderOrder\s*:\s*(\d+)/gs;
+          let rm;
+          while ((rm = lyrRoRe.exec(code)) !== null) {
+            const ro = Number(rm[1]);
+            if (ro < 15) {
+              warnings.push(`Ditemukan lirik dengan renderOrder: ${ro} (<15) — berisiko tertutup kaca/loupe/kartu. Gunakan renderOrder >= 18.`);
+              break;
+            }
+          }
+
+          // B. Cek align:'left' pada posisi X negatif berisiko terpotong tepi saat cruise
+          const leftEdgeRe = /const\s+(lyr\w+)\s*=\s*(?:makeNodeLyric|kit\.makeRollingLyric)\s*\([^;]{0,260}?align\s*:\s*['"]left['"][^;]{0,120}?\);\s*\1(?:\.lyr)?\.mesh\.position\.set\(\s*(-\d+(?:\.\d+)?)/gs;
+          let lm;
+          while ((lm = leftEdgeRe.exec(code)) !== null) {
+            const px = Number(lm[2]);
+            if (px < -0.15) {
+              warnings.push(`Lirik "${lm[1]}" memakai align:'left' di x=${px} — rawan terpotong tepi kiri saat cruise. Geser ke x >= 0 atau gunakan align:'center'.`);
+            }
+          }
+
+          // C. Cek ghost fallback: smartChunkLines/chunkByAiPacing tapi lyricSlotState tidak dijaga hasLive tepat di dekatnya
+          if (/smartChunkLines|chunkByAiPacing/.test(code) && /lyricSlotState\s*\(/.test(code)) {
+            const callRe = /lyricSlotState\s*\(/g;
+            let cm;
+            let missingGuard = false;
+            while ((cm = callRe.exec(code)) !== null) {
+              const before = code.slice(Math.max(0, cm.index - 280), cm.index);
+              if (!/hasLive\s*\?|hasLiveLines\s*\?|item\.hasLive\s*\?/.test(before)) {
+                missingGuard = true;
+                break;
+              }
+            }
+            if (missingGuard) {
+              warnings.push('Terdeteksi fallback lyricSlotState() tanpa guard hasLive di dekatnya — node kosong/instrumental bisa menampilkan teks demo acak (ghost lyric)!');
+            }
+          }
+
+          // D. Cek setiap clip id di templateProfile.clips benar-benar dipanggil di anim.vt.mjs
+          const missingClips = clips
+            .map((c) => (c && c.id ? String(c.id) : ''))
+            .filter((cid) => cid && !code.includes(cid));
+          if (missingClips.length > 0) {
+            warnings.push(`Clip di templateProfile.clips belum dipakai di ${cfg.entry}: ${missingClips.slice(0, 6).join(', ')}.`);
+          }
+
+          // E. Cek poseTrack loop:true
+          if (/poseTrack\s*\([^;]{0,240}?loop\s*:\s*true/s.test(code)) {
+            warnings.push('poseTrack memakai loop:true — bisa terasa "ada 1 gerakan ekstra". Default aman: resolveOnLast:true, loop:false.');
           }
         }
       }

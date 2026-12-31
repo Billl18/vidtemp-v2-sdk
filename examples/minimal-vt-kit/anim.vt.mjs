@@ -44,14 +44,16 @@ export async function build(env) {
   card2.group.position.set(7.6, -0.22, 0);
   scene.add(card1.group, card2.group);
 
-  // Wadah Lirik (tanpa border, max 2 kata, mendukung timestamp asli & fallback rata)
-  const s1Text = inputs.text.lyric_s1 || 'aku ingin bertemu';
-  const s2Text = inputs.text.lyric_s2 || 'selamanya bersamamu';
-  const t1 = lyricSync.hasLiveLines ? director.smartChunkLines(env.lyricLines, 2, clock.periodMs).filter((c) => c.startMs < r1.end) : null;
-  const t2 = lyricSync.hasLiveLines ? director.smartChunkLines(env.lyricLines, 2, clock.periodMs).filter((c) => c.startMs >= r1.end - 50) : null;
+  // Wadah Lirik (tanpa border, max 2 kata, anti-ghost saat mode musik live!)
+  const hasLive = Boolean(lyricSync.hasLiveLines);
+  const EMPTY_LYRIC = { active: false, text: '', index: -1, total: 0, enterP: 0, exitP: 0, localU: 0, durMs: 0, style: 'normal', isSustain: false };
+  const s1Text = hasLive ? '' : (inputs.text.lyric_s1 || 'aku ingin bertemu');
+  const s2Text = hasLive ? '' : (inputs.text.lyric_s2 || 'selamanya bersamamu');
+  const t1 = hasLive ? director.smartChunkLines(env.lyricLines, 2, clock.periodMs).filter((c) => c.startMs < r1.end) : null;
+  const t2 = hasLive ? director.smartChunkLines(env.lyricLines, 2, clock.periodMs).filter((c) => c.startMs >= r1.end - 50) : null;
 
-  const lyr1 = kit.makeRollingLyric(s1Text, { w: 4.5, preChunks: (t1 && t1.length) ? t1 : undefined, color: '#1D1B18' });
-  const lyr2 = kit.makeRollingLyric(s2Text, { w: 4.5, preChunks: (t2 && t2.length) ? t2 : undefined, color: '#1D1B18' });
+  const lyr1 = kit.makeRollingLyric(s1Text, { w: 4.5, preChunks: (t1 && t1.length) ? t1 : undefined, color: '#1D1B18', renderOrder: 18 });
+  const lyr2 = kit.makeRollingLyric(s2Text, { w: 4.5, preChunks: (t2 && t2.length) ? t2 : undefined, color: '#1D1B18', renderOrder: 18 });
   lyr1.mesh.position.set(0, 1.24, 0.2);
   lyr2.mesh.position.set(7.6, 1.24, 0.2);
   scene.add(lyr1.mesh, lyr2.mesh);
@@ -78,8 +80,12 @@ export async function build(env) {
     card2.group.position.set(7.6, kit.lerp(-1.4, -0.22, c2), 0);
     card2.setOpacity(kit.clamp01(c2 * 2.2));
 
-    const ls1 = (t1 && t1.length) ? director.timedChunkState(t1, tMs, { holdFirstBeforeWindow: true }) : director.lyricSlotState(s1Text, tMs, r1.start, Math.max(r1.start + 300, r1.end - 220), { chunks: lyr1.chunks });
-    const ls2 = (t2 && t2.length) ? director.timedChunkState(t2, tMs, { holdFirstBeforeWindow: true }) : director.lyricSlotState(s2Text, tMs, r2.start, Math.max(r2.start + 300, durationMs - 220), { chunks: lyr2.chunks });
+    const ls1 = hasLive
+      ? ((t1 && t1.length) ? director.timedChunkState(t1, tMs, { holdFirstBeforeWindow: true }) : EMPTY_LYRIC)
+      : director.lyricSlotState(s1Text, tMs, r1.start, Math.max(r1.start + 300, r1.end - 220), { chunks: lyr1.chunks });
+    const ls2 = hasLive
+      ? ((t2 && t2.length) ? director.timedChunkState(t2, tMs, { holdFirstBeforeWindow: true }) : EMPTY_LYRIC)
+      : director.lyricSlotState(s2Text, tMs, r2.start, Math.max(r2.start + 300, durationMs - 220), { chunks: lyr2.chunks });
     lyr1.render({ ...ls1, vocalRms: vRms });
     lyr2.render({ ...ls2, vocalRms: vRms });
   }
