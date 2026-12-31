@@ -14,6 +14,7 @@ Tugasmu mengubah permintaan sederhana user (atau hasil bedah video referensi) me
    - `subtitle` — overlay caption bersih di atas frame (0% memengaruhi layout/kamera; wajib slot `role: 'lyric'` + `kit.makeRollingLyric` + `env.lyricLines`).
    - `mograph` — Wadah Lirik tak terlihat (*borderless*) menyatu di layout/3D, `maxWords: 2`, rolling berurutan ketat; `popup` hanya muncul **sesudah** wadah sebelumnya selesai.
    - Wajib teruskan `lyricLines: env.lyricLines` ke `director.forCurrentSong(...)` + `smartChunkLines`/`timedChunkState` (`snappy` / `normal` / `sustain`, ad-lib `"oh, oh, now"` terpisah, `earlyVocal`).
+   - **WAJIB deklarasikan slot `role: 'lyric'` terpisah per node/scene** (`lyric_1..lyric_N` dengan label rentang waktu, **bukan** 1 `lyric_main` digabung `/`) — dan saat `lyricSync.hasLiveLines === true`, node instrumental kosong **dilarang** menampilkan teks demo!
 5. **Pemisahan Tegas `role: 'design'` vs `role: 'lyric'`:**
    - `design`: netral lagu (`01 / 04`, `MOMENTS`, judul/artis/kontak user), kecil/redup/monospace/diam (`kit.makeDesignLabel`). **Dilarang** menaruh kalimat lirik lagu referensi sebagai dekorasi permanen!
    - `lyric`: besar/kontras penuh, satu-satunya teks bergerak mengikuti vokal (`kit.makeRollingLyric`).
