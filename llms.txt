@@ -87,6 +87,8 @@ Bila user memakai **`AI Atur Arah`**, `env.directorPlan` (sudah di-*snap* mesin 
   - `cascadingTextFit(ctx, text, maxWidth, maxHeight, { fontSize, minFontSize, maxLines })` — prioritas: tracking `-5%` → balanced wrap → `minFontSize` → `subFrames[]` split (1 kata raksasa otomatis mengecil aman).
   - `measureInkBounds(ctx, text, font)` — *optical centering* berbasis tinggi tinta aktual (`gajah` vs `ATAS` lurus optik).
   - `proximityOpacity(camDistance, nearRadius=4.2, farRadius=7.8)` — culling halus antar-waypoint.
+  - `fitDistance(subjectHeight, fovDeg=42)` — jarak presisi $d = H / (2\tan(\text{fov}/2))$ (terukur untuk *wide*, *medium*, maupun *extreme close-up*).
+  - `applyZolly(camera, baseDist, baseFovDeg=42, amount=0, { maxDeltaFovDeg=16 })` — Hitchcock dolly-zoom yang menjaga tinggi subjek tetap konstan sambil menggeser perspektif; kembalikan `{ dist, fovDeg, subjectHeight }`.
 - **Primitif 3D siap pakai:**
   - `makeMediaCard(slotKey, { w, h, padX, padY, frame, frameColor, shadow, baseOrder, label, useFxShader, shaderRadius })` → `{ group, photo, mat, tex, setOpacity(a) }`.
   - `makeRollingLyric(text, { w, h, maxWords=2, maxLines=2, preChunks?, fontSize, color, haloColor, align, renderOrder })` → `{ mesh, mat, chunks, render(state) }`. *(Otomatis pakai **Cascading Fit + Ink-Bounds Optical Centering + `vocalRms` Sustain Breathe**: kirim `vocalRms: beat.vocalRmsAt(tMs)` di `state` agar kata tahan bernapas hidup!)*
@@ -109,13 +111,14 @@ const { audioMeta, helpers: beat, schedule, lyricSync, clock, cues, stageMotion 
   - `DEFAULT_PRE_ROLL_MS` (`100ms` — otomatis aktif di `timedChunkState`, `createLyricSync.lineAt`, `cueImpact`, `bakeCameraRig`).
   - `buildAdaptiveNodeTimes(nodeCount, totalDurationMs, audioMeta, env.lyricLines)` → waktu node `A..Z` dinamis.
   - `globalSplineProgress(tMs, ranges, cues, opts)` → **Cruise-and-Whip terpusat di tiap `WP[i]`** (`cruiseSpread: 0.09, transFrac: 0.22`), sehingga sepanjang `ranges[i]` kamera selalu fokus di `WP[i]` (bebas *phase-shift* / teks terpotong tepi!).
+  - **`makeMonotonePath(pts)`** → Fritsch-Carlson Monotone Cubic Hermite per sumbu (`x/y/z`, drop-in `getPoint(u)` pengganti `CatmullRomCurve3`, **0 overshoot / balik arah** di tikungan 90°!).
   - **`bundleCameraTargets(events, { cooldownMs: 950 })`** → kelompokkan rentetan kata rapat ke 1 waypoint kamera (anti mual).
   - **`bakeCameraRig(targets, durationMs, { fps, groove, macroEnergyAt, vocalRmsAt, preRollMs })`** → *Second-Order Dynamics* `240 Hz` tersimpan di `frames[]` (bebas drift, belok melengkung halus di rap!).
   - **`computeAutoFitZoom(boxW, boxH, aspect, fillFrac=0.8, fovDeg=42)`** → framing aman lintas rasio `16:9 ↔ 1:1 ↔ 4:3 ↔ 9:16`.
   - **`adaptWaypointsToLyrics(waypoints, lyricCount, { hueStepDeg })`** → loop laps (+ hue/mirror), skipping fly-by Z-arc, scenic pull-back.
 - **Pose-ke-Pose (`poseTrack`, anti-loop & anti-getar speaker):**
   - `poseTrack(tMs, cues, poses, { rangeStartMs, rangeEndMs, source: 'auto'|'major'|'vocal'|'beat', resolveOnLast: true, loop: false })`.
-- **Lirik sinkron:** bila `lyricSync.hasLiveLines` pakai `smartChunkLines` / `chunkByAiPacing` / `allocateTimedLyricQueue` + `timedChunkState(chunks, tMs, opts)` (`pre-roll 105ms`, ad-lib `"oh, oh, now"` terpisah, `snappy`/`normal`/`sustain`); fallback `.lrc`/tanpa word timestamps otomatis memakai **`interpolateWordsBySyllables(text, startMs, endMs, { vocalRmsAt })`**.
+- **Lirik sinkron:** bila `lyricSync.hasLiveLines` pakai `smartChunkLines(lines, maxWords, periodMs, { lockedPhrases })` / `chunkByAiPacing` / `allocateTimedLyricQueue` + `timedChunkState(chunks, tMs, opts)` (`pre-roll 105ms`, ad-lib `"oh, oh, now"` terpisah, `lockedPhrases: [...]` mencegah nama/idiom terbelah lintas chunk, `snappy`/`normal`/`sustain`); fallback `.lrc`/tanpa word timestamps otomatis memakai **`interpolateWordsBySyllables(text, startMs, endMs, { vocalRmsAt })`**.
 - **Extras:** `countSyllableWeight`, `buildCueSheet`, `cueImpact`, `cueStep`, `warpProgress`, `snapDirectorPlan`, `buildVirtualTimeMap`, `evalFxStack`, `bakeStageMotionTable`, `buildSubCuts`, `segmentAt`, `remapPiecewise`, `pulseAmount`, `drawSyncedLyricRibbon`.
 
 ## API `plugins.use('vector-trim')`
@@ -123,7 +126,7 @@ const { audioMeta, helpers: beat, schedule, lyricSync, clock, cues, stageMotion 
 
 ## Pre-Flight Math & Layout Self-Check (WAJIB Dilakukan Sebelum Membungkus `.vtpack.zip`!)
 Sebelum menghasilkan `<id>.vtpack.zip`, verifikasi secara nyata (boleh hitung di Python!) ke-7 poin ini:
-1. **Frustum & Safe Zone 80%:** untuk `PerspectiveCamera(fov=42)`, tinggi terlihat di jarak `dz` adalah `H = 2 * dz * tan(21°) ≈ 0.767 * dz` dan lebar terlihat `W = H * aspect`. Pastikan **semua** kartu, `makeDesignLabel`, dan `makeRollingLyric` muat di dalam `[-0.44*W, +0.44*W]` × `[-0.44*H, +0.44*H]`! (Contoh `1440×1080`, `dz=5.2` → `H≈3.99, W≈5.32`.)
+1. **Framing Disengaja (Bukan Pagar Kaku!):** untuk `PerspectiveCamera(fov=42)`, tinggi terlihat di jarak `dz` adalah `H = 2 * dz * tan(21°) ≈ 0.767 * dz` dan lebar `W = H * aspect` (pakai `kit.fitDistance(subjectHeight, fovDeg)`). **Close-up ekstrem, macro zoom, foto *bleed* keluar tepi, atau elemen melintas frame 100% BOLEH & bagus selama beralasan visual/musikal** (hook, drop, klimaks, transisi)! Area aman (~80%) hanya dipakai sebagai acuan **saat momen *reading hold* lirik aktif** supaya teks yang sedang dibaca tidak kepotong *tanpa sengaja*.
 2. **Nol tabrakan label & UI:** periksa jarak koordinat antar teks desain (mis. `TOTAL 00:xx.xx` di dalam CanvasTexture vs `makeDesignLabel` terpisah) — **jangan** sampai menempel di koordinat yang sama!
 3. **Slot lirik terpisah & tanpa *ghost* demo:** cek `slots` punya `lyric_1..lyric_N` (bukan 1 `lyric_main` digabung `/`). Saat `hasLive = Boolean(lyricSync.hasLiveLines)` bernilai `true`, node kosong/instrumental **wajib** mengirim `{ active: false, text: '', ... }` — **dilarang** jatuh ke `lyricSlotState(fbText, ...)`!
 4. **Layering `renderOrder` & `z` lirik:** semua `makeRollingLyric` wajib `renderOrder >= 18` dan `z` lebih depan dari kartu/kaca/loupe supaya tidak pernah tenggelam atau samar di balik layer transparan.
@@ -138,6 +141,6 @@ Sebelum menghasilkan `<id>.vtpack.zip`, verifikasi secara nyata (boleh hitung di
 4. **Board `transparent: true` di belakang grid 3D miring:** wajib `depthWrite: false` + `renderOrder` eksplisit (`bg:-10, board:-1, tile:1, label:2, lyric:>=18`).
 5. **Stencil reader:** `stencilWrite: true, stencilWriteMask: 0x00, stencilFuncMask: 0xFF`; jangan campur `transparent` beda.
 6. **Selalu panggil `kit.dispose()`** di `dispose()`.
-7. **Anti getar speaker, anti teleport, & anti *overshoot* tikungan 90°:** **dilarang** memantul `0 → +peak → 0` pakai `scale` di setiap beat; **dilarang** memutus posisi dengan `if (wpIdx === i)` atau ternary biner `rActive ? kit.lerp(...) : 0` tanpa *smoothstep envelope* lintas transisi (memicu snap-back mundur ke posisi awal!); **dilarang** `loop: true` (`% list.length`) di `poseTrack`. Bila jalur kamera punya tikungan 90° (mis. ganti sumbu X → Z pada X sama), **jangan** pakai `CatmullRomCurve3` mentah — gunakan **Monotone Cubic Hermite (Fritsch-Carlson)** per sumbu (`makeMonotonePath`) agar bebas *overshoot* kebablasan lalu balik arah!
+7. **Anti getar speaker, anti teleport, & anti *overshoot* tikungan 90°:** **dilarang** memantul `0 → +peak → 0` pakai `scale` di setiap beat; **dilarang** memutus posisi dengan `if (wpIdx === i)` atau ternary biner `rActive ? kit.lerp(...) : 0` tanpa *smoothstep envelope* lintas transisi (memicu snap-back mundur ke posisi awal!); **dilarang** `loop: true` (`% list.length`) di `poseTrack`. Bila jalur kamera punya tikungan 90° (mis. ganti sumbu X → Z pada X sama), gunakan **`director.makeMonotonePath(pts)`** daripada `CatmullRomCurve3` mentah agar bebas *overshoot* kebablasan lalu balik arah!
 8. **Gerak awal mulus:** untuk jarak tempuh kartu besar (>2 unit), pakai `inOutCubic` / `aeSmooth` (atau `aiPlan.clip(id).enterP(t)`), bukan `outCubic` brutal di frame 1.
 9. **Lirik tidak loncat antar wadah** (`popup` selalu muncul sesudah wadah sebelumnya selesai); kirim `vocalRms` ke `lyr.render(...)`; timecode dinamis (`kit.formatTimecode(durationMs)`), background terang `#FFFFFF`/`#F7F5F0` kecuali diminta gelap.

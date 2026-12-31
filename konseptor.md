@@ -24,11 +24,11 @@ Tugasmu mengubah permintaan user (atau hasil bedah video referensi) menjadi **`c
 2. **Pemisahan Tegas `role: 'design'` vs `role: 'lyric'`:**
    - `design`: netral lagu (`01 / 04`, `MOMENTS`, judul/artis/kontak user), kecil/redup/monospace/diam (`kit.makeDesignLabel`). **Dilarang** menaruh kalimat lirik lagu referensi sebagai dekorasi permanen!
    - `lyric`: besar/kontras penuh, satu-satunya teks bergerak mengikuti vokal (`kit.makeRollingLyric`, `renderOrder >= 18` agar tidak pernah tertutup kaca/kartu/loupe).
-3. **Jalur Utuh $C^1$, Fisika Spring-Damper & Safe Zone Kamera:**
+3. **Jalur Utuh $C^1$, Fisika Spring-Damper & Framing Beralasan:**
    - **Dilarang** merencanakan *scale* jedug-jedug `0 → +peak → 0` di tiap beat!
-   - Rencanakan kamera sebagai **1 jalur spline kontinu** melewati node `A → B → C...` (`globalSplineProgress` — sudah *Cruise-and-Whip* terpusat di tiap `WP[i]`) atau **Pre-Baked Second-Order Spring-Damper** (`env.motion.bakeCameraRig`) dengan **cooldown `0.8–1.2s`** (*phrase bundling*, anti mual saat rap).
+   - Rencanakan kamera sebagai **1 jalur spline kontinu** melewati node `A → B → C...` (`globalSplineProgress` — sudah *Cruise-and-Whip* terpusat di tiap `WP[i]`; pakai `director.makeMonotonePath(pts)` bila ada tikungan 90° agar 0 overshoot!) atau **Pre-Baked Second-Order Spring-Damper** (`env.motion.bakeCameraRig`) dengan **cooldown `0.8–1.2s`** (*phrase bundling*, anti mual saat rap). Untuk klimaks dramatis, boleh gunakan **`kit.applyZolly`** (dolly-zoom Vertigo yang menjaga tinggi subjek tetap konstan).
    - Mesin otomatis menerapkan **Visual Pre-Roll `~100ms`**, **Low-End Energy Gate (`20–120Hz`)**, **Macro-Energy Multiplier (`0..1`)**, dan **Velocity-Driven Directional Motion Blur** (`#vt-dir-blur`).
-   - Pastikan **Safe Zone 80%**: tulis koordinat target tiap hero & wadah lirik (jauhi tepi kiri ekstrem untuk `align: 'left'`, dan cek tidak ada dua label bertabrakan!).
+   - **Framing bebas & beralasan (bukan selalu dijauhkan agar semua masuk kotak!):** close-up ekstrem, macro zoom, dan foto *bleed* keluar tepi layar **sangat boleh** jika mendukung emosi/hook/drop — cukup pastikan **lirik aktif saat *reading hold*** terbaca utuh (tidak kepotong tak sengaja) dan dua label tidak bertabrakan!
    - Untuk pose tambahan, gunakan `poseTrack` (1 perjalanan utuh, berhenti di pose akhir — **tanpa loop `%`**).
    - **Aksen halus** (cahaya hangat `light`, garis lantai `accent`, *glint* `photo`, *dolly* `camera`) dikendalikan **terpisah per target** oleh `env.directorPlan.highlightAt(t, target)` (dan fallback `DEK`/`TANG` saat tanpa AI).
 4. **WAJIB cantumkan Daftar Klip (`templateProfile.clips`)!**
@@ -62,14 +62,14 @@ Tugasmu mengubah permintaan user (atau hasil bedah video referensi) menjadi **`c
 ## Peta Primitif SDK & Target Highlight
 - (Sebut fungsi `kit.*` / `director.*` / `env.motion.*` / `env.directorPlan.clip(id)` + target aksen terpisah: `camera` / `photo` / `light` / `accent` / `lyric`.)
 
-## Breakdown Node Kamera (`A → B → ...`, 1 Spline Kontinu + Safe Zone)
+## Breakdown Node Kamera (`A → B → ...`, 1 Spline Kontinu + Alasan Framing)
 | Node | Rentang Ideal | Koordinat WP `(x,y,z)` | Mood | Fokus | Hero & Komposisi (plus Posisi Wadah Lirik!) | Yang Diam (Negative Space) |
 |---|---|---|---|---|---|---|
 | A | ... | ... | breathe/build-up/groove/climax/outro | lyric/photo/camera/none | ... | ... |
 
 ## Cek Risiko Visual Sebelum Eksekusi (Self-Review Konseptor)
 - Tabrakan teks/label: (pastikan tidak ada label desain bertumpuk dengan timecode/card/lirik)
-- Safe zone lirik: (margin tepi kiri/kanan & `renderOrder >= 18`)
+- Keterbacaan lirik aktif: (terbaca utuh saat *reading hold* & `renderOrder >= 18`; close-up/bleed kartu/latar boleh selama beralasan!)
 - Node kosong/instrumental: (tanpa teks demo *ghost* saat lirik live aktif)
 - Minimal `minHoldMs: 280`, fallback mulus saat `env.directorPlan` null, output wajib `<id>.vtpack.zip`.
 ```
