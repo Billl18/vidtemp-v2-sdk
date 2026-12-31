@@ -12,7 +12,7 @@ export async function build(env) {
     { id: 1, ideal: 3000, min: 1500, max: 14000, role: 'intro' },
     { id: 2, ideal: 3000, min: 1500, max: 14000, role: 'mid' },
   ];
-  const { audioMeta, schedule, lyricSync, clock, cues } = director.forCurrentSong(SCENE_DEFS, {
+  const { audioMeta, helpers: beat, schedule, lyricSync, clock, cues } = director.forCurrentSong(SCENE_DEFS, {
     fallbackBpm: 120,
     maxTolMs: 1450,
     lyricLines: env.lyricLines,
@@ -56,15 +56,19 @@ export async function build(env) {
   lyr2.mesh.position.set(7.6, 1.24, 0.2);
   scene.add(lyr1.mesh, lyr2.mesh);
 
-  function onFrame(tMs) {
-    // 1 kurva kamera kontinu C1 (tanpa rem mati di batas scene!)
+  function onFrame(tMs, info) {
+    const vRms = (info && Number.isFinite(info.vocalRms)) ? info.vocalRms : beat.vocalRmsAt(tMs);
+    // 1 kurva kamera kontinu C1 (tanpa rem mati di batas scene!) + parameter node halus dari AI bila aktif
     const camU = director.globalSplineProgress(tMs, ranges, cues, { heroFloor: 0.36 });
     const camHl = aiPlan ? aiPlan.highlightAt(tMs, 'camera').amount : 0;
+    const np = aiPlan && typeof aiPlan.nodeParamsAt === 'function' ? aiPlan.nodeParamsAt(tMs) : null;
+    const dolly = np ? np.dollyBias * 0.25 : 0;
     camera.position.set(
       kit.lerp(0, 7.6, camU) + Math.sin(tMs * 0.0007) * 0.05,
       Math.cos(tMs * 0.0006) * 0.03,
-      5.2 - camHl * 0.28 + Math.sin(camU * Math.PI) * 0.45
+      5.2 - camHl * 0.28 - dolly + Math.sin(camU * Math.PI) * 0.45
     );
+    if (np && Math.abs(np.rollDeg) > 0.01) camera.rotation.z = (np.rollDeg * Math.PI) / 180;
 
     const c1 = clipEnter('card_1_in', tMs, kit.ease.inOutCubic(clock.landAt(tMs, r1.start + inDur, inDur)));
     card1.group.position.set(0, -0.22, kit.lerp(2.4, 0, c1));
@@ -74,8 +78,10 @@ export async function build(env) {
     card2.group.position.set(7.6, kit.lerp(-1.4, -0.22, c2), 0);
     card2.setOpacity(kit.clamp01(c2 * 2.2));
 
-    lyr1.render((t1 && t1.length) ? director.timedChunkState(t1, tMs, { holdFirstBeforeWindow: true }) : director.lyricSlotState(s1Text, tMs, r1.start, Math.max(r1.start + 300, r1.end - 220), { chunks: lyr1.chunks }));
-    lyr2.render((t2 && t2.length) ? director.timedChunkState(t2, tMs, { holdFirstBeforeWindow: true }) : director.lyricSlotState(s2Text, tMs, r2.start, Math.max(r2.start + 300, durationMs - 220), { chunks: lyr2.chunks }));
+    const ls1 = (t1 && t1.length) ? director.timedChunkState(t1, tMs, { holdFirstBeforeWindow: true }) : director.lyricSlotState(s1Text, tMs, r1.start, Math.max(r1.start + 300, r1.end - 220), { chunks: lyr1.chunks });
+    const ls2 = (t2 && t2.length) ? director.timedChunkState(t2, tMs, { holdFirstBeforeWindow: true }) : director.lyricSlotState(s2Text, tMs, r2.start, Math.max(r2.start + 300, durationMs - 220), { chunks: lyr2.chunks });
+    lyr1.render({ ...ls1, vocalRms: vRms });
+    lyr2.render({ ...ls2, vocalRms: vRms });
   }
 
   onFrame(0);

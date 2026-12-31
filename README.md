@@ -4,8 +4,11 @@ SDK ringkas, validator otomatis, dan *cheat-sheet* **`llms.txt` + `konseptor.md`
 
 Tujuan utama:
 1. **Hemat token ~60–70%**: boilerplate (`drawCover`, `mediaCard`, `rollingLyric`, `designLabel`, sRGB-safe GLSL shader, `ease`, `dispose`) sudah pindah ke plugin mesin `env.plugins.use('vt-kit')`.
-2. **Full Per-Clip AI Sync (`AI Atur Arah`)**: setiap template mendeklarasikan `templateProfile.clips` di `scene.vt.json` dan membaca `env.directorPlan` (`clip(id)`, `nodeRanges`, `moodAt`, `focusAt`, `highlightAt`) agar AI dapat menyinkronkan waktu asli → waktu baru, *easing*, durasi masuk, dan aksen per klip secara nyata tanpa mengubah konsep visual.
-3. **Gerak Halus & 4-Track Music Brain**: mendukung `globalSplineProgress` ($C^1$ kontinu tanpa rem mati), `poseTrack` (anti-loop & anti-getar speaker), `groove` (`fluid` / `contra` / `punchy` / `isMix`), serta deteksi terpisah **`DEK` (`kickMs`)**, **`TANG` (`snareMs`)**, dan **`energyJumpMs`**.
+2. **Full Per-Clip AI Sync (`AI Atur Arah`)**: setiap template mendeklarasikan `templateProfile.clips` di `scene.vt.json` dan membaca `env.directorPlan` (`clip(id)`, `nodeParamsAt`, `lyricPacing`, `highlightAt`, `timeEffects` Virtual Time-Remap, & `fxStack` Adjustment Layer) dengan 9 easing ala After Effects (`aeSmooth`, `aePunch`, `inOutQuart`, `softSpring`, dll.) tanpa mengedit source code per lagu.
+3. **Arsitektur Deterministik Tahap 1–3 (0 Rupiah, Tanpa AI)**:
+   - **Audio DSP:** `subLowEnergy` + **Low-End Energy Gate (`20–120Hz`)**, **Macro-Energy Multiplier (`0..1`)**, **Vocal-Band RMS (`300–3400Hz`)**, 4-Track **`DEK` (`kickMs`) / `TANG` (`snareMs`) / `energyJumpMs`**, dan profil `groove` (`fluid` / `contra` / `punchy` / `isMix`).
+   - **Gerak & Kamera:** **Visual Pre-Roll (`100ms`)**, **Camera Cooldown (`950ms`) & Phrase Bundling**, **Syllable-Weighted Interpolation** (untuk `.lrc`/lirik baris), **Pre-Baked Second-Order Spring-Damper** (`240 Hz`), **Velocity-Driven Directional Motion Blur**, `computeAutoFitZoom` (multi-rasio), & `adaptWaypointsToLyrics`.
+   - **Tipografi `vt-kit`:** **Cascading Fit**, **Balanced Line-Wrapping (anti-orphan)**, **Ink-Bounds Optical Centering**, **Proximity Culling**, dan **`vocalRms` Sustain Breathe**.
 4. **Lebih akurat & minim error**: setiap paket `.vtpack.zip` otomatis divalidasi oleh `validate-pack.mjs` (lokal & GitHub Actions).
 
 ## Isi Repo
