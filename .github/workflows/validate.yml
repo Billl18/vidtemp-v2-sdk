@@ -1,0 +1,28 @@
+name: Validate Vidtemp Packages
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate examples and templates
+        run: |
+          for dir in examples/* templates/*; do
+            if [ -f "$dir/scene.vt.json" ]; then
+              node validate-pack.mjs "$dir"
+            fi
+          done
+          shopt -s nullglob
+          for z in *.vtpack.zip packages/*.vtpack.zip; do
+            node validate-pack.mjs "$z"
+          done

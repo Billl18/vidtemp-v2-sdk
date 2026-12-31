@@ -1,0 +1,20 @@
+{
+  "schema": 2,
+  "id": "minimal-vt-kit",
+  "title": "Contoh Ringkas vt-kit (2 Scene, Beat-Lock + Rolling Lirik)",
+  "durationMs": 6000,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "mode": "3d",
+  "background": "#F7F5F0",
+  "scalableDuration": true,
+  "entry": "anim.vt.mjs",
+  "slots": [
+    { "id": "media_1", "type": "media", "label": "Foto 1 — Scene 1", "accept": ["image", "video"], "default": "" },
+    { "id": "media_2", "type": "media", "label": "Foto 2 — Scene 2", "accept": ["image", "video"], "default": "" },
+    { "id": "text_label", "type": "text", "role": "design", "label": "Label Netral (Pojok)", "default": "CHAPTER 01" },
+    { "id": "lyric_s1", "type": "text", "role": "lyric", "label": "Lirik Scene 1", "default": "aku ingin bertemu" },
+    { "id": "lyric_s2", "type": "text", "role": "lyric", "label": "Lirik Scene 2", "default": "selamanya bersamamu" }
+  ]
+}
