@@ -7,6 +7,7 @@ Tujuan utama:
 2. **Lebih akurat & minim error**: setiap paket `.vtpack.zip` otomatis divalidasi oleh `validate-pack.mjs` (baik lokal maupun via GitHub Actions).
 
 ## Isi Repo
+- `konseptor.md` — panduan ringkas **Konseptor v2** (memetakan konsep langsung ke `vt-kit`, `Mode Lirik` wajib eksplisit, dan `beat-director`).
 - `llms.txt` — referensi 1 halaman super padat untuk diunggah ke AI Eksekutor (Gemini / Claude / Codex / Antigravity).
 - `validate-pack.mjs` — validator otomatis untuk paket `.vtpack.zip` maupun folder `templates/<id>/`.
 - `.github/workflows/validate.yml` — workflow GitHub Actions gratis untuk memvalidasi setiap push/PR.
