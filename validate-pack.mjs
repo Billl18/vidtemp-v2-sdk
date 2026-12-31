@@ -175,8 +175,8 @@ try {
             let cm;
             let missingGuard = false;
             while ((cm = callRe.exec(code)) !== null) {
-              const before = code.slice(Math.max(0, cm.index - 280), cm.index);
-              if (!/hasLive\s*\?|hasLiveLines\s*\?|item\.hasLive\s*\?/.test(before)) {
+              const before = code.slice(Math.max(0, cm.index - 550), cm.index);
+              if (!/hasLive\s*\?|hasLiveLines\s*\?|item\.hasLive\s*\?|if\s*\(\s*(?:!?\s*)?(?:\w+\.)?hasLive(?:Lines)?\b/.test(before)) {
                 missingGuard = true;
                 break;
               }
@@ -184,6 +184,11 @@ try {
             if (missingGuard) {
               warnings.push('Terdeteksi fallback lyricSlotState() tanpa guard hasLive di dekatnya — node kosong/instrumental bisa menampilkan teks demo acak (ghost lyric)!');
             }
+          }
+
+          // F. Cek offset kamera/pan biner (active ? lerp(...) : 0) pemicu teleport / snap-back transisi
+          if (/\b\w*(?:Active|InWindow)\s*\?\s*(?:kit\.)?lerp\s*\([^;\n]*:\s*0\s*;/.test(code)) {
+            warnings.push('Terdeteksi offset biner `active ? lerp(...) : 0` — rawan teleport/snap-back kamera saat masuk/keluar scene. Bungkus dengan smoothstep envelope lintas transisi!');
           }
 
           // D. Cek setiap clip id di templateProfile.clips benar-benar dipanggil di anim.vt.mjs
