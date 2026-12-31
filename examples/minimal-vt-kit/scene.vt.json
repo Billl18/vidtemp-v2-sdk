@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "id": "minimal-vt-kit",
-  "title": "Contoh Ringkas vt-kit (2 Scene, Beat-Lock + Rolling Lirik)",
+  "title": "Contoh Ringkas vt-kit (2 Scene, AI Clip Sync + Rolling Lirik)",
   "durationMs": 6000,
   "fps": 30,
   "width": 1920,
@@ -10,6 +10,15 @@
   "background": "#F7F5F0",
   "scalableDuration": true,
   "entry": "anim.vt.mjs",
+  "templateProfile": {
+    "nodeCount": 3,
+    "style": "Minimalis terang 2 scene seamless (kamera kontinu 1 canvas), kartu foto tenang + rolling lirik.",
+    "nodeRoles": ["Opening -> Foto 1", "Foto 1 -> Foto 2", "Akhir"],
+    "clips": [
+      { "id": "card_1_in", "label": "Foto 1 masuk dari depan", "target": "media", "templateStartMs": 0, "templateEndMs": 3000, "enterMs": 700, "defaultEase": "inOutCubic", "defaultStyle": "smooth" },
+      { "id": "card_2_in", "label": "Foto 2 naik halus", "target": "media", "templateStartMs": 3000, "templateEndMs": 6000, "enterMs": 700, "defaultEase": "inOutCubic", "defaultStyle": "smooth" }
+    ]
+  },
   "slots": [
     { "id": "media_1", "type": "media", "label": "Foto 1 — Scene 1", "accept": ["image", "video"], "default": "" },
     { "id": "media_2", "type": "media", "label": "Foto 2 — Scene 2", "accept": ["image", "video"], "default": "" },

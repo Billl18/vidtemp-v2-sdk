@@ -6,13 +6,13 @@ Hemat token & minim error: **pakai plugin mesin `vt-kit`, `beat-director`, `audi
 ## Output Wajib: 1 File `<id>.vtpack.zip`
 ```text
 <id>.vtpack.zip
-├── scene.vt.json   # schema: 2, entry: "anim.vt.mjs", semua slot teks WAJIB role:'design'|'lyric'
+├── scene.vt.json   # schema: 2, entry: "anim.vt.mjs", slot teks WAJIB role:'design'|'lyric', sertakan templateProfile.clips!
 ├── anim.vt.mjs     # 0 import relatif/CDN, export async function build(env)
 └── assets/         # opsional (diakses via env.assets['assets/...'])
 ```
 Gunakan Python `zipfile` untuk membungkus & memberi link download `.vtpack.zip`. (Jika tool file tidak aktif, keluarkan 2 blok file + 1 perintah Python `zipfile` — jangan buat link palsu.)
 
-## `scene.vt.json` Minimal
+## `scene.vt.json` (WAJIB sertakan `templateProfile.clips` agar `AI Atur Arah` aktif penuh!)
 ```json
 {
   "schema": 2,
@@ -26,6 +26,15 @@ Gunakan Python `zipfile` untuk membungkus & memberi link download `.vtpack.zip`.
   "background": "#F7F5F0",
   "scalableDuration": true,
   "entry": "anim.vt.mjs",
+  "templateProfile": {
+    "nodeCount": 3,
+    "style": "Deskripsi singkat karakter visual (mis. terang minimalis tenang / whip cepat editorial).",
+    "nodeRoles": ["Opening -> Foto 1", "Foto 1 -> Foto 2", "Penutup"],
+    "clips": [
+      { "id": "card_1_in", "label": "Kartu 1 masuk dari depan", "target": "media", "templateStartMs": 0, "templateEndMs": 4000, "enterMs": 750, "defaultEase": "inOutCubic", "defaultStyle": "smooth" },
+      { "id": "card_2_in", "label": "Kartu 2 naik halus", "target": "media", "templateStartMs": 4000, "templateEndMs": 8000, "enterMs": 700, "defaultEase": "inOutCubic", "defaultStyle": "smooth" }
+    ]
+  },
   "slots": [
     { "id": "media_1", "type": "media", "label": "Gambar 1", "accept": ["image", "video"], "default": "" },
     { "id": "text_title", "type": "text", "role": "design", "label": "Header / Judul", "default": "CHAPTER 01" },
@@ -39,7 +48,7 @@ Gunakan Python `zipfile` untuk membungkus & memberi link download `.vtpack.zip`.
 ## Kontrak `build(env)`
 ```js
 export async function build(env) {
-  const { THREE, scene, camera, inputs, plugins, presets } = env;
+  const { THREE, scene, camera, inputs, plugins, presets, directorPlan } = env;
   const kit = plugins.use('vt-kit');
   const director = plugins.use('beat-director');
   const trim = plugins.use('vector-trim');
@@ -47,6 +56,17 @@ export async function build(env) {
   return { audioBuffer: audioMeta.buffer || null, audioMeta, onFrame(tMs) {}, dispose() { kit.dispose(); } };
 }
 ```
+Properti `env`: `THREE`, `anime`, `scene`, `camera`, `timeline`, `durationMs`, `fps`, `width`, `height`, `aspect`, `mode`, `config`, `helpers`, `audio`, `lyricLines`, **`directorPlan`**, `inputs`, `assets`, `baseUrl`, `plugins`, `presets`.
+
+## Full Per-Clip AI Sync (`env.directorPlan` — otomatis dari tombol `AI Atur Arah` + `Sinkronkan`)
+Bila user memakai **`AI Atur Arah`**, `env.directorPlan` (sudah di-*snap* mesin ke puncak asli `DEK`/`TANG`/`downbeat`/kata!) tersedia:
+- `aiPlan.summary` — ringkasan arah sinkronisasi.
+- `aiPlan.nodes` & `aiPlan.nodeRanges` — `[{ id, start, end, dur, mood, focus, reason }]` (`mood`: `breathe|build-up|groove|climax|outro`, `focus`: `lyric|photo|camera|none`).
+- **`aiPlan.clip(id)`** — keputusan nyata AI per klip:
+  `{ startMs, endMs, durMs, enterMs, ease, behavior, intensity, triggerKind, lyricCue, reason, enterP(tMs), progress(tMs) }`.
+  **Selalu gunakan `aiPlan.clip(id)` dengan fallback ke `clock`/`beat` saat `env.directorPlan` bernilai `null`!**
+- `aiPlan.moodAt(tMs)`, `aiPlan.focusAt(tMs)`.
+- `aiPlan.highlightAt(tMs, target)` → `{ amount, item }` untuk `target` terpisah (`'camera' | 'photo' | 'light' | 'accent' | 'lyric'`) — **jangan** bereaksi rancu pada semua beat sekaligus!
 
 ## API `plugins.use('vt-kit')`
 - **Math/Ease:** `clamp01`, `lerp`, `remap`, `ease.{linear,outCubic,inCubic,inOutCubic,outBack,outExpo,spring}`, `mulberry32(seed)`, `formatTimecode(ms)`.
@@ -54,32 +74,40 @@ export async function build(env) {
 - **Canvas/Texture:** `drawCoverImage(ctx, src, x, y, w, h, r)`, `drawWrappedText(...)`, `makeCanvasTexture(canvas)`, `makeCanvasLayer(cw, ch, worldW, worldH, { fragmentShader?, uniforms?, renderOrder?, opacity? })`.
 - **Primitif 3D siap pakai:**
   - `makeMediaCard(slotKey, { w, h, padX, padY, frame, frameColor, shadow, baseOrder, label, useFxShader, shaderRadius })` → `{ group, photo, mat, tex, setOpacity(a) }`.
-  - `makeRollingLyric(text, { w, h, maxWords=2, preChunks?, fontSize, color, haloColor, align, renderOrder })` → `{ mesh, mat, chunks, render(state) }`. *(Tanpa border! Mendukung style `snappy` / `normal` / `sustain`.)*
+  - `makeRollingLyric(text, { w, h, maxWords=2, preChunks?, fontSize, color, haloColor, align, renderOrder })` → `{ mesh, mat, chunks, render(state) }`. *(Tanpa border, support `snappy`/`normal`/`sustain`, headroom `peakScale` otomatis.)*
   - `makeDesignLabel(text, { w, h, font, color, opacity=0.65, align, renderOrder })` → `{ mesh, mat }`.
-- **GLSL sRGB-safe:** `makePhotoFxMaterial(tex, w, h, { radius, tintColor })` (uniforms: `uBlurDir`, `uBlurAmt`, `uSplitAmt`, `uDesat`, `uOpacity`, `uTintAmount`), `shaders.{COMMON_VERT, PHOTO_FX_FRAG, PAPER_WAVE_FRAG, GLASS_GLARE_FRAG}`.
+- **GLSL sRGB-safe:** `makePhotoFxMaterial(tex, w, h, { radius, tintColor })` (`uBlurDir`, `uBlurAmt`, `uSplitAmt`, `uDesat`, `uOpacity`, `uTintAmount`), `shaders.{COMMON_VERT, PHOTO_FX_FRAG, PAPER_WAVE_FRAG, GLASS_GLARE_FRAG}`.
 
-## API `plugins.use('beat-director')`
+## API `plugins.use('beat-director')` & `audio-beat` (4-Track: Node / DEK / TANG / Vokal)
 ```js
-const { audioMeta, helpers: beat, schedule, lyricSync, clock } = director.forCurrentSong(SCENE_DEFS, {
-  fallbackBpm: 120, maxTolMs: 1450, lyricLines: env.lyricLines,
+const { audioMeta, helpers: beat, schedule, lyricSync, clock, cues } = director.forCurrentSong(SCENE_DEFS, {
+  fallbackBpm: 120, maxTolMs: 1450, lyricLines: env.lyricLines, maxWords: 2,
 });
 ```
-- `SCENE_DEFS`: `[{ id, ideal, min, max, role: 'intro'|'mid'|'drop'|'calm'|'outro' }, ...]`.
-- `clock`: `countInRange(lo, hi)` (**ambil beat awal untuk entrance, tengah untuk re-frame, akhir untuk exit — jangan sebar rata!**), `allocateSlots(lo, hi, n)`, `motionDur(beatMult, minMs, maxMs)` (cepat = jeblak, pelan = slowmo), `landAt(tMs, beatMs, dur)`, `startAt(tMs, beatMs, dur)`, `crossAt(tMs, beatMs, dur)`.
-- **Lirik sinkron:** bila `lyricSync.hasLiveLines` pakai `allocateTimedLyricQueue(env.lyricLines, defs, lo, hi, clock.periodMs)` + `timedChunkState(chunks, tMs, opts)` (auto-split tanda baca, jeda ≥140ms, kata berulang, ad-lib `"oh, oh, now"`, style `snappy`/`normal`/`sustain`); fallback ke `allocateLyricQueue(...)` + `lyricSlotState(...)`.
-- **Early vocal:** bila `q1.startMs` dekat awal scene, langsung tampilkan Wadah Lirik 1 saat `q1.startMs` agar lirik `0.0s` tidak pernah tersembunyi.
-- **Extras:** `smartChunkLines`, `buildSubCuts`, `segmentAt`, `remapPiecewise`, `pulseAmount`, `drawSyncedLyricRibbon`.
+- **4-Track `audioMeta` / `beat`:**
+  - `audioMeta.groove` → `{ texture: 'fluid'|'contra'|'punchy'|'balanced', isMix, lowBpm, hiBpm, bpmRatio, smooth, energyShift }`.
+  - `audioMeta.kickMs` (**`DEK`**, `<140Hz`) → `beat.kickPulse(tMs, 220)`.
+  - `audioMeta.snareMs` (**`TANG`**, `400–2600Hz`) → `beat.snarePulse(tMs, 165)`.
+  - `audioMeta.energyJumpMs` → titik perubahan aransemen besar.
+- **Node & Kamera Kontinu $C^1$ (tanpa rem mati & tanpa teleport!):**
+  - `buildAdaptiveNodeTimes(nodeCount, totalDurationMs, audioMeta, env.lyricLines)` → waktu node `A..Z` dinamis (lambat di intro, cepat di `DEK-TANG`/drop).
+  - `globalSplineProgress(tMs, ranges, cues, { heroFloor: 0.34 })` → progres spline kamera kontinu `0..1` (kecepatan masuk == keluar, masih punya ruang napas di hero!).
+- **Pose-ke-Pose (`poseTrack`, anti-loop & anti-getar speaker):**
+  - `poseTrack(tMs, cues, poses, { rangeStartMs, rangeEndMs, source: 'auto'|'major'|'vocal'|'beat', resolveOnLast: true, loop: false })` → selalu berakhir & mengunci di pose terakhir (`0` *"eh ada 1 gerakan lagi deng"*!).
+- **Lirik sinkron:** bila `lyricSync.hasLiveLines` pakai `smartChunkLines(env.lyricLines, 2, clock.periodMs)` / `allocateTimedLyricQueue(...)` + `timedChunkState(chunks, tMs, opts)` (`earlyVocal`, ad-lib `"oh, oh, now"` terpisah, `snappy`/`normal`/`sustain`); fallback `allocateLyricQueue` / `lyricSlotState`.
+- **Extras:** `buildCueSheet`, `cueImpact`, `cueStep`, `warpProgress`, `snapDirectorPlan`, `buildSubCuts`, `segmentAt`, `remapPiecewise`, `pulseAmount`, `drawSyncedLyricRibbon`.
 
 ## API `plugins.use('vector-trim')`
 `sampleCubicBezier`, `buildPolyline`, `pointAtLength`, `slicePolyline`, `drawTrimPath(ctx, poly, s, e, opts)`, `makeBrightStudioEnvTexture(THREE)`.
 
-## Aturan Keras (Anti-Bug)
+## Aturan Keras (Anti-Bug & Anti-Glitch)
 1. **0 `import` relatif/CDN** di `anim.vt.mjs`.
 2. **100% deterministik terhadap `tMs`** — dilarang `Date.now()`, `performance.now()`, `Math.random()`, `setTimeout`, `setInterval`, `requestAnimationFrame`.
 3. **ShaderMaterial** yang menyampling `CanvasTexture` sRGB **wajib** diakhiri `#include <colorspace_fragment>`.
 4. **Board `transparent: true` di belakang grid 3D miring:** wajib `depthWrite: false` + `renderOrder` eksplisit (`bg:-10, board:-1, tile:1, label:2`).
 5. **Stencil reader:** `stencilWrite: true, stencilWriteMask: 0x00, stencilFuncMask: 0xFF`; jangan campur `transparent` beda.
 6. **Selalu panggil `kit.dispose()`** di `dispose()`.
-7. **Beat bukan cuma `scale` jedug-jedug:** kunci masuk/keluar/stagger/puncak transisi ke `landAt / startAt / crossAt`.
-8. **Lirik tidak loncat antar wadah** (`popup` selalu muncul sesudah wadah sebelumnya selesai).
-9. **Timecode dinamis** (`kit.formatTimecode(durationMs)`), default background terang `#FFFFFF`/`#F7F5F0` kecuali diminta gelap.
+7. **Wajib deklarasikan `templateProfile.clips` di `scene.vt.json` & dukung `env.directorPlan` (`clip(id)`)** dengan fallback mulus saat `directorPlan` null.
+8. **Anti getar speaker & anti teleport:** **dilarang** memantul `0 → +peak → 0` pakai `scale` di setiap beat; **dilarang** memutus posisi dengan `if (wpIdx === i)` tanpa *blend* / pose akhir `0`; **dilarang** `loop: true` (`% list.length`) di `poseTrack`.
+9. **Gerak awal mulus:** untuk jarak tempuh kartu besar (>2 unit), pakai `inOutCubic` (atau `aiPlan.clip(id).enterP(t)`), bukan `outCubic` brutal di frame 1.
+10. **Lirik tidak loncat antar wadah** (`popup` selalu muncul sesudah wadah sebelumnya selesai); timecode dinamis (`kit.formatTimecode(durationMs)`), background terang `#FFFFFF`/`#F7F5F0` kecuali diminta gelap.
